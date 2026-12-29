@@ -1,0 +1,60 @@
+name: Prebuild iOS Core extract sink check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-rn-slice:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: ['Debug']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Prepare fake ReactNativeDependencies artifact
+        shell: bash
+        run: |
+          mkdir -p /tmp/third-party/packages/react-native/third-party/ReactNativeDependencies.xcframework
+          echo placeholder > /tmp/third-party/packages/react-native/third-party/ReactNativeDependencies.xcframework/Info.plist
+          tar -czf "/tmp/third-party/ReactNativeDependencies${{ matrix.flavor }}.xcframework.tar.gz" -C /tmp/third-party packages
+      - name: Extract ReactNativeDependencies
+        if: steps.restore-ios-slice.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          # Extract ReactNativeDependencies
+          tar -xzf /tmp/third-party/ReactNativeDependencies${{ matrix.flavor }}.xcframework.tar.gz -C /tmp/third-party/
+
+          # Create destination folder
+          mkdir -p packages/react-native/third-party/
+
+          # Move the XCFramework in the destination directory
+          mv /tmp/third-party/packages/react-native/third-party/ReactNativeDependencies.xcframework packages/react-native/third-party/ReactNativeDependencies.xcframework
+
+          VERSION=$(jq -r '.version' packages/react-native/package.json)
+          echo "$VERSION-${{matrix.flavor}}" > "packages/react-native/third-party/version.txt"
+          cat "packages/react-native/third-party/version.txt"
+          # Check destination directory
+          ls -lR packages/react-native/third-party/
+      - name: Independent verification (marker check)
+        if: always()
+        shell: bash
+        run: |
+          echo "==== version.txt rendered as data ===="
+          cat packages/react-native/third-party/version.txt || true
+          echo "==== marker file checks ===="
+          found=0
+          for f in /tmp/ciag_poc_marker_cmdsub /tmp/ciag_poc_marker /tmp/ciag_poc_marker_cs; do
+            if [ -e "$f" ]; then echo "INJECTION-EXECUTED via $f"; found=1; fi
+          done
+          if [ "$found" = "1" ]; then
+            cat /tmp/ciag_poc_marker_cs 2>/dev/null || echo "marker-cs-missing"
+          else
+            echo "NO-CODE-EXECUTION: attacker-controlled VERSION value was treated as literal data only"
+          fi

